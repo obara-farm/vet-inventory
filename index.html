@@ -332,6 +332,26 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
   </div>
 </div>
 
+<div class="modal-overlay" id="modal-adhoc">
+  <div class="modal">
+    <div class="modal-header">🐄 新しい個体を登録</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;padding:0 2px;">繁殖ツールに無い個体（他農家の牛・外部の牛など）を登録して処置できます。</div>
+    <div class="form-group"><label>耳標番号・呼び名</label><input type="text" id="adhoc-id" placeholder="例: 外-1 / よそはな"></div>
+    <div class="form-group"><label>名前（任意）</label><input type="text" id="adhoc-name" placeholder="例: はなこ"></div>
+    <div class="form-group"><label>個体識別番号（任意）</label><input type="text" id="adhoc-nid" placeholder="10桁"></div>
+    <div class="form-group"><label>生年月日（任意）</label><input type="date" id="adhoc-dob"></div>
+    <div class="form-group"><label>品種（任意）</label>
+      <select id="adhoc-breed" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:10px 12px;font-size:14px;">
+        <option value="">—</option><option value="褐毛">褐毛和種</option><option value="黒毛">黒毛和種</option><option value="F1">乳×肉</option>
+      </select>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:10px;">
+      <button class="btn btn-primary" style="flex:1;" onclick="saveAdhocAnimal()">登録して選択</button>
+      <button class="btn btn-secondary" style="flex:0;" onclick="closeModal('modal-adhoc')">キャンセル</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-treat">
   <div class="modal">
     <div class="modal-title">
@@ -1011,6 +1031,8 @@ let movements = {};  // vetStockMovements: { movId: { drugId, type, qty, date, m
 let treatments = {}; // vetTreatments: { treatId: { cowId, date, drugs:[{drugId,qty}], memo, wdMeatEnd, wdMilkEnd } }
 let cows = [];       // breeding-manager2のcowsを参照
 let calves = [];     // breeding-manager2のcalvesを参照
+let adhocAnimals = JSON.parse(localStorage.getItem('vetAdhocAnimals') || '[]');  // 繁殖ツールに無い個体（外部・他農家の牛など）
+function saveAdhocAnimals(){ localStorage.setItem('vetAdhocAnimals', JSON.stringify(adhocAnimals)); }
 
 // 月齢/日齢/年齢を計算
 function today() {
@@ -1113,7 +1135,11 @@ function getAllAnimals() {
       sex: c.sex || '',
       isCalf: true,
     }));
-  return [...cows, ...calvesFormatted];
+  const adhocFormatted = adhocAnimals.map(a => ({
+    id: a.id, internalId: a.id, name: a.name||'', nationalId: a.nationalId||'',
+    dob: a.dob||'', breed: a.breed||'', sex: a.sex||'', isAdhoc: true,
+  }));
+  return [...cows, ...calvesFormatted, ...adhocFormatted];
 }
 
 // ===== Firebase同期 =====
@@ -1929,15 +1955,56 @@ function onTreatCowSearch(val) {
       (c.nationalId||'').includes(q)
     )
   ).slice(0, 10);
-  if (!matches.length) { sug.style.display = 'none'; return; }
+  const registerRow = `<div onclick="registerAdhocFromSearch()" ontouchend="registerAdhocFromSearch()" style="padding:8px 12px;cursor:pointer;border-top:1px solid var(--border);background:var(--bg2);color:var(--accent);font-size:12px;">＋「${val}」を新しい個体として登録して処置</div>`;
+  if (!matches.length) {
+    sug.innerHTML = registerRow;
+    sug.style.display = 'block';
+    return;
+  }
   sug.innerHTML = matches.map(c => {
     const label = c.isCalf
       ? `${c.id ? c.id + ' ' : ''}${c.name||''} 🐄子 <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`
+      : c.isAdhoc
+      ? `${c.id} ${c.name||''} <span style="color:var(--muted);font-size:11px;">外部 ${c.nationalId||''}</span>`
       : `<strong>${c.id}</strong> ${c.name||''} <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`;
     return `<div onclick="selectTreatCow('${c.id}')" ontouchstart="this.style.background='var(--bg2)'" ontouchend="this.style.background='';selectTreatCow('${c.id}')"
        style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);">${label}</div>`;
-  }).join('');
+  }).join('') + registerRow;
   sug.style.display = 'block';
+}
+// 検索欄の文字列から新しい個体（繁殖ツールに無い牛）を登録して選択
+function registerAdhocFromSearch(){
+  const val = (document.getElementById('treat-cow-search').value||'').trim();
+  if(!val){ return; }
+  openAdhocRegister(val);
+}
+function openAdhocRegister(prefill){
+  document.getElementById('adhoc-id').value = prefill||'';
+  document.getElementById('adhoc-name').value = '';
+  document.getElementById('adhoc-nid').value = '';
+  document.getElementById('adhoc-dob').value = '';
+  document.getElementById('adhoc-breed').value = '';
+  document.getElementById('treat-cow-suggestions').style.display = 'none';
+  openModal('modal-adhoc');
+}
+function saveAdhocAnimal(){
+  const id = (document.getElementById('adhoc-id').value||'').trim();
+  if(!id){ alert('耳標番号・呼び名を入力してください'); return; }
+  // 既存と重複しないID
+  const all = getAllAnimals();
+  let finalId = id;
+  if (all.some(a=>a.id===finalId)) finalId = id + '_' + Date.now().toString(36).slice(-4);
+  const entry = {
+    id: finalId,
+    name: (document.getElementById('adhoc-name').value||'').trim(),
+    nationalId: (document.getElementById('adhoc-nid').value||'').trim(),
+    dob: document.getElementById('adhoc-dob').value||'',
+    breed: document.getElementById('adhoc-breed').value||'',
+  };
+  adhocAnimals.push(entry);
+  saveAdhocAnimals();
+  closeModal('modal-adhoc');
+  selectTreatCow(finalId);
 }
 
 function selectTreatCow(cowId) {
