@@ -1975,36 +1975,46 @@ function onTreatCowSearch(val) {
 // 検索欄の文字列から新しい個体（繁殖ツールに無い牛）を登録して選択
 function registerAdhocFromSearch(){
   const val = (document.getElementById('treat-cow-search').value||'').trim();
-  if(!val){ return; }
-  openAdhocRegister(val);
+  openAdhocRegister(val, 'treat');
 }
-function openAdhocRegister(prefill){
+// どの検索欄から登録するか（treat/farm/breed/karte）を覚えて、登録後に正しい選択関数を呼ぶ
+let _adhocTarget = 'treat';
+function registerAdhocFor(target){
+  _adhocTarget = target;
+  const map = { treat:'treat-cow-search', farm:'farm-cow-search', breed:'breed-cow-search', karte:'karte-cow-search' };
+  const val = (document.getElementById(map[target])?.value||'').trim();
+  openAdhocRegister(val, target);
+}
+function openAdhocRegister(prefill, target){
+  _adhocTarget = target || 'treat';
   document.getElementById('adhoc-id').value = prefill||'';
   document.getElementById('adhoc-name').value = '';
   document.getElementById('adhoc-nid').value = '';
   document.getElementById('adhoc-dob').value = '';
   document.getElementById('adhoc-breed').value = '';
-  document.getElementById('treat-cow-suggestions').style.display = 'none';
+  ['treat-cow-suggestions','farm-cow-suggestions','breed-cow-suggestions','karte-cow-suggestions'].forEach(id=>{ const e=document.getElementById(id); if(e)e.style.display='none'; });
   openModal('modal-adhoc');
 }
 function saveAdhocAnimal(){
   const id = (document.getElementById('adhoc-id').value||'').trim();
   if(!id){ alert('耳標番号・呼び名を入力してください'); return; }
-  // 既存と重複しないID
   const all = getAllAnimals();
   let finalId = id;
   if (all.some(a=>a.id===finalId)) finalId = id + '_' + Date.now().toString(36).slice(-4);
-  const entry = {
+  adhocAnimals.push({
     id: finalId,
     name: (document.getElementById('adhoc-name').value||'').trim(),
     nationalId: (document.getElementById('adhoc-nid').value||'').trim(),
     dob: document.getElementById('adhoc-dob').value||'',
     breed: document.getElementById('adhoc-breed').value||'',
-  };
-  adhocAnimals.push(entry);
+  });
   saveAdhocAnimals();
   closeModal('modal-adhoc');
-  selectTreatCow(finalId);
+  // 登録元の検索欄に応じて選択
+  if (_adhocTarget==='farm' && typeof addFarmCow==='function') addFarmCow(finalId);
+  else if (_adhocTarget==='breed' && typeof selectBreedCow==='function') selectBreedCow(finalId);
+  else if (_adhocTarget==='karte' && typeof selectKarteCow==='function') selectKarteCow(finalId);
+  else selectTreatCow(finalId);
 }
 
 function selectTreatCow(cowId) {
@@ -4241,14 +4251,14 @@ function onFarmCowSearch(val) {
      (c.name||'').toLowerCase().includes(q) ||
      (c.nationalId||'').includes(q))
   ).slice(0, 10);
-  if (!matches.length) { sug.style.display = 'none'; return; }
+  const regRow = `<div onclick="registerAdhocFor('farm')" ontouchend="registerAdhocFor('farm')" style="padding:8px 12px;cursor:pointer;border-top:1px solid var(--border);background:var(--bg2);color:var(--accent);font-size:12px;">＋「${val}」を新しい個体として登録</div>`;
   sug.innerHTML = matches.map(c => {
     const label = c.isCalf
       ? `${c.id} ${c.name||''} 🐄子 <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`
       : `<strong>${c.id}</strong> ${c.name||''} <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`;
     return `<div onclick="addFarmCow('${c.id}')" ontouchstart="this.style.background='var(--bg2)'" ontouchend="this.style.background='';addFarmCow('${c.id}')"
        style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);">${label}</div>`;
-  }).join('');
+  }).join('') + regRow;
   sug.style.display = 'block';
 }
 
@@ -4722,14 +4732,14 @@ function onBreedCowSearch(val) {
       (c.name||'').toLowerCase().includes(q) ||
       (c.nationalId||'').includes(q))
   ).slice(0, 10);
-  if (!matches.length) { sug.style.display = 'none'; return; }
+  const regRow = `<div onclick="registerAdhocFor('breed')" ontouchend="registerAdhocFor('breed')" style="padding:8px 12px;cursor:pointer;border-top:1px solid var(--border);background:var(--bg2);color:var(--accent);font-size:12px;">＋「${val}」を新しい個体として登録</div>`;
   sug.innerHTML = matches.map(c => {
     const label = c.isCalf
       ? `${c.id} ${c.name||''} 🐄子 <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`
       : `<strong>${c.id}</strong> ${c.name||''} <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`;
     return `<div onclick="selectBreedCow('${c.id}')" ontouchstart="this.style.background='var(--bg2)'" ontouchend="this.style.background='';selectBreedCow('${c.id}')"
        style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);">${label}</div>`;
-  }).join('');
+  }).join('') + regRow;
   sug.style.display = 'block';
 }
 
@@ -5300,14 +5310,14 @@ function onKarteCowSearch(val) {
       (c.nationalId||'').includes(q)
     )
   ).slice(0, 10);
-  if (!matches.length) { sug.style.display = 'none'; return; }
+  const regRow = `<div onclick="registerAdhocFor('karte')" ontouchend="registerAdhocFor('karte')" style="padding:8px 12px;cursor:pointer;border-top:1px solid var(--border);background:var(--bg2);color:var(--accent);font-size:12px;">＋「${val}」を新しい個体として登録</div>`;
   sug.innerHTML = matches.map(c => {
     const label = c.isCalf
       ? `${c.id} ${c.name||''} 🐄子 <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`
       : `<strong>${c.id}</strong> ${c.name||''} <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`;
     return `<div onclick="selectKarteCow('${c.id}')" ontouchstart="this.style.background='var(--bg2)'" ontouchend="this.style.background='';selectKarteCow('${c.id}')"
        style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);">${label}</div>`;
-  }).join('');
+  }).join('') + regRow;
   sug.style.display = 'block';
 }
 
