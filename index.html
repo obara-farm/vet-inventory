@@ -336,6 +336,12 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
   <div class="modal">
     <div class="modal-header">🐄 新しい個体を登録</div>
     <div style="font-size:12px;color:var(--muted);margin-bottom:10px;padding:0 2px;">繁殖ツールに無い個体（他農家の牛・外部の牛など）を登録して処置できます。</div>
+    <div class="form-group"><label>農家</label>
+      <div style="display:flex;gap:6px;">
+        <select id="adhoc-farm" style="flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:10px 12px;font-size:14px;"></select>
+        <button type="button" onclick="addVetFarmForAdhoc()" style="background:var(--bg3);border:1px solid var(--accent);color:var(--accent);border-radius:8px;padding:0 12px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">＋農家</button>
+      </div>
+    </div>
     <div class="form-group"><label>耳標番号・呼び名</label><input type="text" id="adhoc-id" placeholder="例: 外-1 / よそはな"></div>
     <div class="form-group"><label>名前（任意）</label><input type="text" id="adhoc-name" placeholder="例: はなこ"></div>
     <div class="form-group"><label>個体識別番号（任意）</label><input type="text" id="adhoc-nid" placeholder="10桁"></div>
@@ -366,10 +372,21 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
       </div>
     </div>
     <div class="form-group">
-      <label>牛（耳標 or 名前で検索）</label>
+      <label>牛を選択</label>
+      <div style="display:flex;gap:6px;margin-bottom:6px;">
+        <button type="button" id="treat-scope-own" onclick="setTreatScope('own')" class="btn btn-sm" style="flex:1;background:var(--accent);border:none;color:#fff;font-weight:700;">🏠 うちの牛</button>
+        <button type="button" id="treat-scope-ext" onclick="setTreatScope('ext')" class="btn btn-sm" style="flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--muted);font-weight:700;">🚗 外部の牛</button>
+      </div>
+      <div id="treat-ext-farm-wrap" style="display:none;margin-bottom:6px;">
+        <div style="display:flex;gap:6px;align-items:center;">
+          <select id="treat-ext-farm" onchange="onTreatCowSearch(document.getElementById('treat-cow-search').value)" style="flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;font-size:13px;"></select>
+          <button type="button" onclick="addVetFarmPrompt('treat')" style="background:var(--bg3);border:1px solid var(--accent);color:var(--accent);border-radius:8px;padding:8px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">＋農家</button>
+        </div>
+      </div>
       <input type="text" id="treat-cow-search" placeholder="例: b73 / はれみ" oninput="onTreatCowSearch(this.value)">
       <div id="treat-cow-suggestions" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;margin-top:4px;display:none;max-height:200px;overflow-y:auto;"></div>
       <input type="hidden" id="treat-cow-id">
+      <input type="hidden" id="treat-scope" value="own">
       <div id="treat-cow-selected" style="font-size:12px;color:var(--accent);margin-top:4px;"></div>
       <div id="treat-cow-info" style="font-size:11px;color:var(--info);margin-top:3px;display:none;"></div>
       <div id="treat-newborn-wrap" style="display:none;margin-top:6px;">
@@ -1031,7 +1048,18 @@ let movements = {};  // vetStockMovements: { movId: { drugId, type, qty, date, m
 let treatments = {}; // vetTreatments: { treatId: { cowId, date, drugs:[{drugId,qty}], memo, wdMeatEnd, wdMilkEnd } }
 let cows = [];       // breeding-manager2のcowsを参照
 let calves = [];     // breeding-manager2のcalvesを参照
-let adhocAnimals = JSON.parse(localStorage.getItem('vetAdhocAnimals') || '[]');  // 繁殖ツールに無い個体（外部・他農家の牛など）
+// 外部の農家（他農家）マスタ
+let vetFarms = JSON.parse(localStorage.getItem('vetFarms') || '[]');
+function saveVetFarms(){ localStorage.setItem('vetFarms', JSON.stringify(vetFarms)); }
+// 繁殖ツールに無い個体（外部・他農家の牛など）。farm（農家名）で整理する
+let adhocAnimals = JSON.parse(localStorage.getItem('vetAdhocAnimals') || 'null');
+// 初回のみ：長島さんの在籍牛47頭をプリセット
+const NAGASHIMA_SEED = '[{"id": "N-22", "name": "えりこ", "nationalId": "1398824216", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-48", "name": "きくみつ", "nationalId": "1626600568", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-28", "name": "みえこ", "nationalId": "1383124604", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-13", "name": "たまき", "nationalId": "1637926787", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-19", "name": "あみか", "nationalId": "1516723933", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-32", "name": "おはる", "nationalId": "1602825343", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-51", "name": "たんぽぽ", "nationalId": "1417543432", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "B-1", "name": "かえら", "nationalId": "1300370640", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-33", "name": "しげたま", "nationalId": "1361037018", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-21", "name": "うめみ", "nationalId": "1398824193", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-12", "name": "みくな", "nationalId": "1637926770", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-27", "name": "しおみ", "nationalId": "1383124598", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-44", "name": "めぐ", "nationalId": "1348394288", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-36", "name": "ときこ", "nationalId": "1564625807", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-43", "name": "はづき", "nationalId": "1489335133", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-2", "name": "まさみ", "nationalId": "1400026140", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-15", "name": "はずき", "nationalId": "1391523482", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-8", "name": "しずく", "nationalId": "1376826379", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-42", "name": "しげふく", "nationalId": "1577670979", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-34", "name": "あきこ", "nationalId": "1368789323", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-50", "name": "なみみつしげ", "nationalId": "1365382497", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-24", "name": "ながと", "nationalId": "1398824490", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-40", "name": "くまち390ET", "nationalId": "1516746758", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-46", "name": "ゆうか", "nationalId": "1506100744", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-20", "name": "ららみ", "nationalId": "1398824179", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-49", "name": "第三ふくまる", "nationalId": "1395829108", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-11", "name": "はるか", "nationalId": "1376826713", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-23", "name": "ふみの", "nationalId": "1398824483", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-33", "name": "かがや", "nationalId": "1602825633", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-3", "name": "みつまる", "nationalId": "1400026157", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-35", "name": "みつよ", "nationalId": "1564625661", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-47", "name": "つるみ", "nationalId": "1490668916", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "E-1", "name": "はれまる", "nationalId": "1391986379", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-1", "name": "まさつる", "nationalId": "1602825510", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-37", "name": "にしき", "nationalId": "1529948538", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-6", "name": "ひのしずく", "nationalId": "1451046944", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-34", "name": "かいり", "nationalId": "1602825640", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-36", "name": "しげみ", "nationalId": "1529951781", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-30", "name": "ゆめの", "nationalId": "1585725166", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-26", "name": "きくな", "nationalId": "1383124567", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-17", "name": "まなか", "nationalId": "1516723735", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-39", "name": "あきこ壱", "nationalId": "1364565402", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-29", "name": "きみえ", "nationalId": "1585725135", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-45", "name": "とみはるET", "nationalId": "1366745857", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-6", "name": "みなみ", "nationalId": "1376826690", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "E-2", "name": "いろは", "nationalId": "1662669116", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "E-3", "name": "うらら", "nationalId": "1662669154", "dob": "", "breed": "", "farm": "長島　正典"}]';
+if (adhocAnimals === null) {
+  adhocAnimals = JSON.parse(NAGASHIMA_SEED);
+  localStorage.setItem('vetAdhocAnimals', JSON.stringify(adhocAnimals));
+  if (!vetFarms.includes('長島　正典')) { vetFarms.push('長島　正典'); saveVetFarms(); }
+}
 function saveAdhocAnimals(){ localStorage.setItem('vetAdhocAnimals', JSON.stringify(adhocAnimals)); }
 
 // 月齢/日齢/年齢を計算
@@ -1945,59 +1973,106 @@ function updateTreatOkiCountVisibility() {
 
 function onTreatCowSearch(val) {
   const sug = document.getElementById('treat-cow-suggestions');
-  if (!val) { sug.style.display = 'none'; return; }
-  const q = val.toLowerCase();
-  const all = getAllAnimals();
-  const matches = all.filter(c =>
-    c.status !== 'retired' && (
-      (c.id||'').toLowerCase().includes(q) ||
-      (c.name||'').toLowerCase().includes(q) ||
-      (c.nationalId||'').includes(q)
-    )
-  ).slice(0, 10);
-  const registerRow = `<div onclick="registerAdhocFromSearch()" ontouchend="registerAdhocFromSearch()" style="padding:8px 12px;cursor:pointer;border-top:1px solid var(--border);background:var(--bg2);color:var(--accent);font-size:12px;">＋「${val}」を新しい個体として登録して処置</div>`;
-  if (!matches.length) {
-    sug.innerHTML = registerRow;
-    sug.style.display = 'block';
-    return;
+  const scope = document.getElementById('treat-scope')?.value || 'own';
+  const q = (val||'').toLowerCase();
+  let pool;
+  if (scope === 'ext') {
+    const farm = document.getElementById('treat-ext-farm')?.value || '';
+    pool = adhocAnimals.filter(a => (a.farm||'') === farm).map(a=>({...a, isAdhoc:true}));
+  } else {
+    pool = getAllAnimals().filter(c => !c.isAdhoc && c.status !== 'retired');
   }
-  sug.innerHTML = matches.map(c => {
+  const matches = pool.filter(c =>
+    !q || (c.id||'').toLowerCase().includes(q) || (c.name||'').toLowerCase().includes(q) || (c.nationalId||'').includes(q)
+  ).slice(0, 20);
+  let rows = matches.map(c => {
     const label = c.isCalf
       ? `${c.id ? c.id + ' ' : ''}${c.name||''} 🐄子 <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`
       : c.isAdhoc
-      ? `${c.id} ${c.name||''} <span style="color:var(--muted);font-size:11px;">外部 ${c.nationalId||''}</span>`
+      ? `${c.id} ${c.name||''} <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`
       : `<strong>${c.id}</strong> ${c.name||''} <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span>`;
     return `<div onclick="selectTreatCow('${c.id}')" ontouchstart="this.style.background='var(--bg2)'" ontouchend="this.style.background='';selectTreatCow('${c.id}')"
        style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);">${label}</div>`;
-  }).join('') + registerRow;
+  }).join('');
+  // 外部モードのときだけ「新しい個体を登録」を出す
+  if (scope === 'ext') {
+    const farm = document.getElementById('treat-ext-farm')?.value || '';
+    if (!farm) { sug.innerHTML = '<div style="padding:8px 12px;color:var(--muted);font-size:12px;">先に農家を選んでください</div>'; sug.style.display='block'; return; }
+    const label = val ? `＋「${val}」を${farm}の牛として登録` : `＋ ${farm}に新しい牛を登録`;
+    rows += `<div onclick="registerAdhocFromSearch()" ontouchend="registerAdhocFromSearch()" style="padding:8px 12px;cursor:pointer;border-top:1px solid var(--border);background:var(--bg2);color:var(--accent);font-size:12px;">${label}</div>`;
+  }
+  sug.innerHTML = rows || '<div style="padding:8px 12px;color:var(--muted);font-size:12px;">該当なし</div>';
   sug.style.display = 'block';
+}
+// うち／外部 の切り替え
+function setTreatScope(scope){
+  document.getElementById('treat-scope').value = scope;
+  const own=document.getElementById('treat-scope-own'), ext=document.getElementById('treat-scope-ext');
+  const extWrap=document.getElementById('treat-ext-farm-wrap');
+  if(scope==='ext'){
+    ext.style.cssText='flex:1;background:var(--accent);border:none;color:#fff;font-weight:700;'; ext.className='btn btn-sm';
+    own.style.cssText='flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--muted);font-weight:700;'; own.className='btn btn-sm';
+    extWrap.style.display=''; populateTreatFarmSelect();
+  } else {
+    own.style.cssText='flex:1;background:var(--accent);border:none;color:#fff;font-weight:700;'; own.className='btn btn-sm';
+    ext.style.cssText='flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--muted);font-weight:700;'; ext.className='btn btn-sm';
+    extWrap.style.display='none';
+  }
+  document.getElementById('treat-cow-search').value='';
+  document.getElementById('treat-cow-id').value='';
+  document.getElementById('treat-cow-selected').textContent='';
+  document.getElementById('treat-cow-suggestions').style.display='none';
+}
+function populateTreatFarmSelect(){
+  const sel=document.getElementById('treat-ext-farm'); if(!sel) return;
+  const cur=sel.value;
+  sel.innerHTML = '<option value="">農家を選択…</option>' + vetFarms.map(f=>`<option value="${f}">${f}</option>`).join('');
+  if(cur && vetFarms.includes(cur)) sel.value=cur;
+}
+// 農家を新規追加（各検索欄共通）
+function addVetFarmPrompt(target){
+  const name = prompt('農家名を入力してください（例: 長島 正典 / ○○牧場）');
+  if(name===null) return;
+  const t=name.trim(); if(!t) return;
+  if(!vetFarms.includes(t)){ vetFarms.push(t); saveVetFarms(); }
+  if(target==='treat'){ populateTreatFarmSelect(); document.getElementById('treat-ext-farm').value=t; onTreatCowSearch(''); }
 }
 // 検索欄の文字列から新しい個体（繁殖ツールに無い牛）を登録して選択
 function registerAdhocFromSearch(){
   const val = (document.getElementById('treat-cow-search').value||'').trim();
-  openAdhocRegister(val, 'treat');
+  const farm = document.getElementById('treat-ext-farm')?.value || '';
+  openAdhocRegister(val, 'treat', farm);
 }
 // どの検索欄から登録するか（treat/farm/breed/karte）を覚えて、登録後に正しい選択関数を呼ぶ
 let _adhocTarget = 'treat';
+let _adhocFarm = '';
 function registerAdhocFor(target){
   _adhocTarget = target;
   const map = { treat:'treat-cow-search', farm:'farm-cow-search', breed:'breed-cow-search', karte:'karte-cow-search' };
   const val = (document.getElementById(map[target])?.value||'').trim();
-  openAdhocRegister(val, target);
+  openAdhocRegister(val, target, '');
 }
-function openAdhocRegister(prefill, target){
+function openAdhocRegister(prefill, target, farm){
   _adhocTarget = target || 'treat';
+  _adhocFarm = farm || '';
   document.getElementById('adhoc-id').value = prefill||'';
   document.getElementById('adhoc-name').value = '';
   document.getElementById('adhoc-nid').value = '';
   document.getElementById('adhoc-dob').value = '';
   document.getElementById('adhoc-breed').value = '';
+  const fsel = document.getElementById('adhoc-farm');
+  if (fsel) {
+    fsel.innerHTML = '<option value="">（農家を選択）</option>' + vetFarms.map(f=>`<option value="${f}">${f}</option>`).join('');
+    if (_adhocFarm && vetFarms.includes(_adhocFarm)) fsel.value = _adhocFarm;
+  }
   ['treat-cow-suggestions','farm-cow-suggestions','breed-cow-suggestions','karte-cow-suggestions'].forEach(id=>{ const e=document.getElementById(id); if(e)e.style.display='none'; });
   openModal('modal-adhoc');
 }
 function saveAdhocAnimal(){
   const id = (document.getElementById('adhoc-id').value||'').trim();
   if(!id){ alert('耳標番号・呼び名を入力してください'); return; }
+  const farm = document.getElementById('adhoc-farm')?.value || '';
+  if(!farm){ alert('農家を選択してください（無ければ＋農家で追加）'); return; }
   const all = getAllAnimals();
   let finalId = id;
   if (all.some(a=>a.id===finalId)) finalId = id + '_' + Date.now().toString(36).slice(-4);
@@ -2007,16 +2082,25 @@ function saveAdhocAnimal(){
     nationalId: (document.getElementById('adhoc-nid').value||'').trim(),
     dob: document.getElementById('adhoc-dob').value||'',
     breed: document.getElementById('adhoc-breed').value||'',
+    farm: farm,
   });
   saveAdhocAnimals();
   closeModal('modal-adhoc');
-  // 登録元の検索欄に応じて選択
   if (_adhocTarget==='farm' && typeof addFarmCow==='function') addFarmCow(finalId);
   else if (_adhocTarget==='breed' && typeof selectBreedCow==='function') selectBreedCow(finalId);
   else if (_adhocTarget==='karte' && typeof selectKarteCow==='function') selectKarteCow(finalId);
-  else selectTreatCow(finalId);
+  else { const ef=document.getElementById('treat-ext-farm'); if(ef){ef.value=farm; populateTreatFarmSelect(); ef.value=farm;} selectTreatCow(finalId); }
 }
 
+function addVetFarmForAdhoc(){
+  const name = prompt('農家名を入力してください（例: 長島 正典 / ○○牧場）');
+  if(name===null) return;
+  const t=name.trim(); if(!t) return;
+  if(!vetFarms.includes(t)){ vetFarms.push(t); saveVetFarms(); }
+  const fsel=document.getElementById('adhoc-farm');
+  fsel.innerHTML = '<option value="">（農家を選択）</option>' + vetFarms.map(f=>`<option value="${f}">${f}</option>`).join('');
+  fsel.value=t;
+}
 function selectTreatCow(cowId) {
   const all = getAllAnimals();
   const c = all.find(x => x.id === cowId);
