@@ -332,9 +332,19 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
   </div>
 </div>
 
-<div class="modal-overlay" id="modal-adhoc">
+<div class="modal-overlay" id="modal-adhoc-manage" style="z-index:2150;">
   <div class="modal">
-    <div class="modal-header">🐄 新しい個体を登録</div>
+    <div class="modal-header">📋 外部の牛を管理</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:10px;padding:0 2px;">登録した外部の牛を編集・削除できます。農家ごとにまとまっています。</div>
+    <div id="adhoc-manage-list" style="max-height:60vh;overflow-y:auto;"></div>
+    <button class="btn btn-secondary" style="width:100%;margin-top:10px;" onclick="closeModal('modal-adhoc-manage')">閉じる</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-adhoc" style="z-index:2200;background:rgba(0,0,0,.85);">
+  <div class="modal" style="border:2px solid var(--accent);box-shadow:0 0 40px rgba(0,0,0,.6);">
+    <div class="modal-header" id="adhoc-modal-title">🐄 新しい個体を登録</div>
+    <input type="hidden" id="adhoc-edit-id">
     <div style="font-size:12px;color:var(--muted);margin-bottom:10px;padding:0 2px;">繁殖ツールに無い個体（他農家の牛・外部の牛など）を登録して処置できます。</div>
     <div class="form-group"><label>農家</label>
       <div style="display:flex;gap:6px;">
@@ -381,6 +391,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
         <div style="display:flex;gap:6px;align-items:center;">
           <select id="treat-ext-farm" onchange="onTreatCowSearch(document.getElementById('treat-cow-search').value)" style="flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;font-size:13px;"></select>
           <button type="button" onclick="addVetFarmPrompt('treat')" style="background:var(--bg3);border:1px solid var(--accent);color:var(--accent);border-radius:8px;padding:8px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">＋農家</button>
+          <button type="button" onclick="openAdhocManage()" style="background:var(--bg3);border:1px solid var(--border);color:var(--muted);border-radius:8px;padding:8px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">📋 管理</button>
         </div>
       </div>
       <input type="text" id="treat-cow-search" placeholder="例: b73 / はれみ" oninput="onTreatCowSearch(this.value)">
@@ -2055,6 +2066,8 @@ function registerAdhocFor(target){
 function openAdhocRegister(prefill, target, farm){
   _adhocTarget = target || 'treat';
   _adhocFarm = farm || '';
+  document.getElementById('adhoc-edit-id').value = '';
+  document.getElementById('adhoc-modal-title').textContent = '🐄 新しい個体を登録';
   document.getElementById('adhoc-id').value = prefill||'';
   document.getElementById('adhoc-name').value = '';
   document.getElementById('adhoc-nid').value = '';
@@ -2073,23 +2086,76 @@ function saveAdhocAnimal(){
   if(!id){ alert('耳標番号・呼び名を入力してください'); return; }
   const farm = document.getElementById('adhoc-farm')?.value || '';
   if(!farm){ alert('農家を選択してください（無ければ＋農家で追加）'); return; }
-  const all = getAllAnimals();
-  let finalId = id;
-  if (all.some(a=>a.id===finalId)) finalId = id + '_' + Date.now().toString(36).slice(-4);
-  adhocAnimals.push({
-    id: finalId,
+  const editId = document.getElementById('adhoc-edit-id').value;
+  const data = {
     name: (document.getElementById('adhoc-name').value||'').trim(),
     nationalId: (document.getElementById('adhoc-nid').value||'').trim(),
     dob: document.getElementById('adhoc-dob').value||'',
     breed: document.getElementById('adhoc-breed').value||'',
     farm: farm,
-  });
+  };
+  if (editId) {
+    // 編集：既存を更新（idは変えない）
+    const a = adhocAnimals.find(x=>x.id===editId);
+    if (a) Object.assign(a, data);
+    saveAdhocAnimals();
+    closeModal('modal-adhoc');
+    if (document.getElementById('modal-adhoc-manage').classList.contains('open')) renderAdhocManage();
+    return;
+  }
+  const all = getAllAnimals();
+  let finalId = id;
+  if (all.some(a=>a.id===finalId)) finalId = id + '_' + Date.now().toString(36).slice(-4);
+  adhocAnimals.push({ id: finalId, ...data });
   saveAdhocAnimals();
   closeModal('modal-adhoc');
   if (_adhocTarget==='farm' && typeof addFarmCow==='function') addFarmCow(finalId);
   else if (_adhocTarget==='breed' && typeof selectBreedCow==='function') selectBreedCow(finalId);
   else if (_adhocTarget==='karte' && typeof selectKarteCow==='function') selectKarteCow(finalId);
   else { const ef=document.getElementById('treat-ext-farm'); if(ef){ef.value=farm; populateTreatFarmSelect(); ef.value=farm;} selectTreatCow(finalId); }
+}
+// 外部の牛の管理（編集・削除）
+function openAdhocManage(){ renderAdhocManage(); openModal('modal-adhoc-manage'); }
+function renderAdhocManage(){
+  const el = document.getElementById('adhoc-manage-list');
+  if (!adhocAnimals.length){ el.innerHTML='<div style="text-align:center;color:var(--muted);padding:20px;font-size:13px;">登録された外部の牛はありません</div>'; return; }
+  const byFarm = {};
+  adhocAnimals.forEach(a=>{ const f=a.farm||'（農家未設定）'; (byFarm[f]=byFarm[f]||[]).push(a); });
+  el.innerHTML = Object.keys(byFarm).sort((a,b)=>a.localeCompare(b,'ja')).map(f=>`
+    <div style="margin-bottom:12px;">
+      <div style="font-size:13px;font-weight:700;color:var(--accent);padding:5px 8px;background:var(--bg3);border-radius:6px;margin-bottom:5px;">🏠 ${f}（${byFarm[f].length}頭）</div>
+      ${byFarm[f].map(a=>`
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border);">
+          <div style="min-width:0;">
+            <div style="font-size:13px;color:var(--text);">${a.id} ${a.name||''}</div>
+            <div style="font-size:10px;color:var(--muted);">${a.nationalId||''}${a.dob?' ・ '+a.dob:''}${a.breed?' ・ '+({'褐毛':'褐毛','黒毛':'黒毛','F1':'乳×肉'}[a.breed]||a.breed):''}</div>
+          </div>
+          <div style="display:flex;gap:4px;flex-shrink:0;">
+            <button onclick="editAdhocAnimal('${a.id}')" style="background:var(--bg3);border:1px solid var(--border);color:var(--info);font-size:11px;padding:4px 8px;border-radius:6px;cursor:pointer;">✏</button>
+            <button onclick="deleteAdhocAnimal('${a.id}')" style="background:var(--bg3);border:1px solid var(--border);color:var(--danger);font-size:11px;padding:4px 8px;border-radius:6px;cursor:pointer;">🗑</button>
+          </div>
+        </div>`).join('')}
+    </div>`).join('');
+}
+function editAdhocAnimal(id){
+  const a = adhocAnimals.find(x=>x.id===id); if(!a) return;
+  document.getElementById('adhoc-edit-id').value = id;
+  document.getElementById('adhoc-modal-title').textContent = '🐄 外部の牛を編集';
+  document.getElementById('adhoc-id').value = a.id;
+  document.getElementById('adhoc-name').value = a.name||'';
+  document.getElementById('adhoc-nid').value = a.nationalId||'';
+  document.getElementById('adhoc-dob').value = a.dob||'';
+  document.getElementById('adhoc-breed').value = a.breed||'';
+  const fsel = document.getElementById('adhoc-farm');
+  fsel.innerHTML = '<option value="">（農家を選択）</option>' + vetFarms.map(f=>`<option value="${f}">${f}</option>`).join('');
+  fsel.value = a.farm||'';
+  openModal('modal-adhoc');
+}
+function deleteAdhocAnimal(id){
+  if(!confirm('この外部の牛を削除しますか？（処置記録は残ります）')) return;
+  adhocAnimals = adhocAnimals.filter(x=>x.id!==id);
+  saveAdhocAnimals();
+  renderAdhocManage();
 }
 
 function addVetFarmForAdhoc(){
