@@ -797,8 +797,18 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
       <input type="hidden" id="karte-cow-id">
       <div id="karte-cow-selected" style="font-size:12px;color:var(--accent);margin-top:4px;"></div>
     </div>
-    <button class="btn btn-primary" onclick="printKarte()" style="margin-bottom:8px;">🖨️ 印刷プレビュー</button>
-    <div style="font-size:11px;color:var(--muted);text-align:center;">同じ牛の全診療記録をA4カルテ形式で印刷します</div>
+    <div id="karte-visit-select" style="display:none;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <label style="margin:0;">印刷する診療を選択</label>
+        <div style="display:flex;gap:6px;">
+          <button onclick="karteSelectAll(true)" style="background:var(--bg3);border:1px solid var(--border);color:var(--info);font-size:11px;padding:4px 8px;border-radius:6px;cursor:pointer;">全部</button>
+          <button onclick="karteSelectAll(false)" style="background:var(--bg3);border:1px solid var(--border);color:var(--muted);font-size:11px;padding:4px 8px;border-radius:6px;cursor:pointer;">解除</button>
+        </div>
+      </div>
+      <div id="karte-visit-list" style="border:1px solid var(--border);border-radius:8px;max-height:40vh;overflow-y:auto;"></div>
+    </div>
+    <button class="btn btn-primary" onclick="printKarte()" style="margin-bottom:8px;">🖨️ 選択した診療を印刷</button>
+    <div style="font-size:11px;color:var(--muted);text-align:center;">チェックした診療だけA4カルテ形式で印刷します</div>
   </div>
 </div>
 
@@ -1035,6 +1045,38 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
 </div>
 
 <!-- 処置詳細モーダル -->
+<div class="modal-overlay" id="modal-treat-edit" style="z-index:2260;background:rgba(0,0,0,.85);">
+  <div class="modal" style="border:2px solid var(--accent);">
+    <div class="modal-title">✏️ <span>処置記録を編集</span><button class="modal-close" onclick="closeModal('modal-treat-edit')">✕</button></div>
+    <input type="hidden" id="te-id">
+    <div style="font-size:11px;color:var(--muted);margin-bottom:10px;">日付・牛・病名・所見・メモを直せます。使用薬・在庫の修正は、記録を削除して登録し直してください。</div>
+    <div class="form-group"><label>処置日</label><input type="date" id="te-date"></div>
+    <div class="form-group">
+      <label>牛</label>
+      <div style="display:flex;gap:6px;margin-bottom:6px;">
+        <button type="button" id="te-scope-own" onclick="setTeScope('own')" class="btn btn-sm" style="flex:1;background:var(--accent);border:none;color:#fff;font-weight:700;">🏠 うち</button>
+        <button type="button" id="te-scope-ext" onclick="setTeScope('ext')" class="btn btn-sm" style="flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--muted);font-weight:700;">🚗 外部</button>
+      </div>
+      <div id="te-ext-farm-wrap" style="display:none;margin-bottom:6px;">
+        <select id="te-ext-farm" onchange="onTeCowSearch(document.getElementById('te-cow-search').value)" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:8px 10px;font-size:13px;"></select>
+      </div>
+      <input type="text" id="te-cow-search" placeholder="耳標・名前で検索" oninput="onTeCowSearch(this.value)">
+      <div id="te-cow-suggestions" style="background:var(--bg3);border:1px solid var(--border);border-radius:8px;margin-top:4px;display:none;max-height:180px;overflow-y:auto;"></div>
+      <input type="hidden" id="te-cow-id">
+      <div id="te-cow-selected" style="font-size:13px;color:var(--accent);margin-top:6px;font-weight:700;"></div>
+    </div>
+    <div class="form-group"><label>病名（大分類）</label>
+      <select id="te-disease-large" onchange="onTeDiseaseLargeChange()" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:10px 12px;font-size:14px;"></select>
+    </div>
+    <div class="form-group"><label>病名（詳細）</label>
+      <select id="te-disease-code" style="width:100%;background:var(--bg3);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:10px 12px;font-size:14px;"><option value="">選択...</option></select>
+    </div>
+    <div class="form-group"><label>現症・経過</label><textarea id="te-findings" rows="3"></textarea></div>
+    <div class="form-group"><label>備考メモ</label><textarea id="te-memo" rows="2"></textarea></div>
+    <button class="btn btn-primary" style="width:100%;" onclick="saveTreatEdit()">保存</button>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modal-treat-detail">
   <div class="modal">
     <div class="modal-title">
@@ -3472,6 +3514,9 @@ function openTreatDetail(treatId) {
       ${t.outcomeAuto ? '<div style="font-size:10px;color:var(--muted);margin-top:4px;">※ 自動転帰（最終診療から30日経過）</div>' : ''}
       <button onclick="saveOutcome('${treatId}')" class="btn btn-secondary btn-sm mt8" style="width:100%;">転帰を保存</button>
     </div>
+    <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+      <button onclick="openTreatEdit('${treatId}')" class="btn btn-secondary" style="width:100%;">✏️ この記録を編集（日付・牛・病名・所見）</button>
+    </div>
     <div style="margin-top:12px;border-top:1px solid var(--danger);padding-top:10px;">
       <button onclick="deleteTreat('${treatId}')" class="btn btn-danger" style="width:100%;">🗑 この処置を削除（連動在庫も削除）</button>
     </div>`;
@@ -3498,6 +3543,112 @@ function deleteTreat(treatId) {
     if (m.treatId === treatId) updates['movements/' + movId] = null;
   });
   saveVet(updates).then(() => closeModal('modal-treat-detail'));
+}
+
+// ===== 処置記録の編集（日付・牛・病名・所見・メモ）=====
+let _teScope = 'own';
+function openTreatEdit(treatId){
+  const t = treatments[treatId]; if(!t) return;
+  document.getElementById('te-id').value = treatId;
+  document.getElementById('te-date').value = t.date || '';
+  document.getElementById('te-findings').value = t.findings || '';
+  document.getElementById('te-memo').value = t.memo || '';
+  // 病名 大分類ドロップダウン
+  const large = document.getElementById('te-disease-large');
+  large.innerHTML = '<option value="">選択...</option>' +
+    Object.entries(DISEASE_CATEGORIES).sort((a,b)=>a[0].localeCompare(b[0]))
+      .map(([code,cat])=>`<option value="${code}">${code}：${cat.name}</option>`).join('');
+  // 既存の大分類を推定（diseaseCodeの頭2桁 or 保存済みlarge）
+  const curLarge = t.diseaseLarge || (t.diseaseCode ? t.diseaseCode.slice(0,2) : '');
+  large.value = curLarge;
+  onTeDiseaseLargeChange();
+  if (t.diseaseCode) document.getElementById('te-disease-code').value = t.diseaseCode;
+  // 牛：外部牛か自分の牛か
+  const isAdhoc = adhocAnimals.some(a=>a.id===t.cowId);
+  _teScope = isAdhoc ? 'ext' : 'own';
+  setTeScope(_teScope, true);
+  document.getElementById('te-cow-id').value = t.cowId || '';
+  document.getElementById('te-cow-selected').textContent = '選択中: ' + cowDisplayShort(t.cowId);
+  if (isAdhoc) {
+    const a = adhocAnimals.find(x=>x.id===t.cowId);
+    if (a && a.farm) { populateTeFarmSelect(); document.getElementById('te-ext-farm').value = a.farm; }
+  }
+  openModal('modal-treat-edit');
+}
+function onTeDiseaseLargeChange(){
+  const large = document.getElementById('te-disease-large').value;
+  const codeSel = document.getElementById('te-disease-code');
+  const cat = DISEASE_CATEGORIES[large];
+  if(!cat){ codeSel.innerHTML = '<option value="">選択...</option>'; return; }
+  codeSel.innerHTML = '<option value="">選択...</option>' +
+    cat.diseases.map(d=>`<option value="${d.code}">${d.code}：${d.name}</option>`).join('');
+}
+function setTeScope(scope, keep){
+  _teScope = scope;
+  const own=document.getElementById('te-scope-own'), ext=document.getElementById('te-scope-ext');
+  const wrap=document.getElementById('te-ext-farm-wrap');
+  if(scope==='ext'){
+    ext.style.cssText='flex:1;background:var(--accent);border:none;color:#fff;font-weight:700;'; ext.className='btn btn-sm';
+    own.style.cssText='flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--muted);font-weight:700;'; own.className='btn btn-sm';
+    wrap.style.display=''; populateTeFarmSelect();
+  } else {
+    own.style.cssText='flex:1;background:var(--accent);border:none;color:#fff;font-weight:700;'; own.className='btn btn-sm';
+    ext.style.cssText='flex:1;background:var(--bg3);border:1px solid var(--border);color:var(--muted);font-weight:700;'; ext.className='btn btn-sm';
+    wrap.style.display='none';
+  }
+  if(!keep){ document.getElementById('te-cow-search').value=''; document.getElementById('te-cow-id').value=''; document.getElementById('te-cow-selected').textContent=''; document.getElementById('te-cow-suggestions').style.display='none'; }
+}
+function populateTeFarmSelect(){
+  const sel=document.getElementById('te-ext-farm'); if(!sel) return;
+  const cur=sel.value;
+  sel.innerHTML = '<option value="">農家を選択…</option>' + vetFarms.map(f=>`<option value="${f}">${f}</option>`).join('');
+  if(cur && vetFarms.includes(cur)) sel.value=cur;
+}
+function onTeCowSearch(val){
+  const sug=document.getElementById('te-cow-suggestions');
+  const q=(val||'').toLowerCase();
+  let pool;
+  if(_teScope==='ext'){
+    const farm=document.getElementById('te-ext-farm')?.value||'';
+    pool=adhocAnimals.filter(a=>(a.farm||'')===farm).map(a=>({...a,isAdhoc:true}));
+  } else {
+    pool=getAllAnimals().filter(c=>!c.isAdhoc);
+  }
+  const matches=pool.filter(c=>!q||(c.id||'').toLowerCase().includes(q)||(c.name||'').toLowerCase().includes(q)||(c.nationalId||'').includes(q)).slice(0,20);
+  if(!matches.length){ sug.innerHTML='<div style="padding:8px 12px;color:var(--muted);font-size:12px;">該当なし</div>'; sug.style.display='block'; return; }
+  sug.innerHTML = matches.map(c=>{
+    const label = c.isCalf?`${c.id} ${c.name||''} 🐄子`:c.isAdhoc?`${c.id} ${c.name||''}`:`<strong>${c.id}</strong> ${c.name||''}`;
+    return `<div onclick="selectTeCow('${c.id}')" ontouchend="selectTeCow('${c.id}')" style="padding:8px 12px;cursor:pointer;border-bottom:1px solid var(--border);">${label} <span style="color:var(--muted);font-size:11px;">${c.nationalId||''}</span></div>`;
+  }).join('');
+  sug.style.display='block';
+}
+function selectTeCow(cowId){
+  document.getElementById('te-cow-id').value=cowId;
+  document.getElementById('te-cow-selected').textContent='選択中: '+cowDisplayShort(cowId);
+  document.getElementById('te-cow-suggestions').style.display='none';
+  document.getElementById('te-cow-search').value='';
+}
+function saveTreatEdit(){
+  const treatId=document.getElementById('te-id').value;
+  const t=treatments[treatId]; if(!t) return;
+  const cowId=document.getElementById('te-cow-id').value;
+  const date=document.getElementById('te-date').value;
+  if(!cowId){ alert('牛を選択してください'); return; }
+  if(!date){ alert('処置日を入力してください'); return; }
+  const large=document.getElementById('te-disease-large').value;
+  const code=document.getElementById('te-disease-code').value;
+  const diseaseName = code ? (DISEASE_CATEGORIES[large]?.diseases.find(d=>d.code===code)?.name || '') : '';
+  const updates={};
+  const newT = { ...t, cowId, date,
+    diseaseLarge: large, diseaseCode: code, diseaseName,
+    findings: document.getElementById('te-findings').value,
+    memo: document.getElementById('te-memo').value };
+  updates['treatments/'+treatId]=newT;
+  // 連動する在庫movementのcowId/dateも合わせる
+  Object.entries(movements).forEach(([movId,m])=>{
+    if(m.treatId===treatId){ updates['movements/'+movId]={...m, cowId, date}; }
+  });
+  saveVet(updates).then(()=>{ closeModal('modal-treat-edit'); closeModal('modal-treat-detail'); });
 }
 
 // ===== 病名プリセット =====
@@ -5546,6 +5697,31 @@ function selectKarteCow(cowId) {
   document.getElementById('karte-cow-search').value = cowName(cowId);
   document.getElementById('karte-cow-selected').textContent = '✓ ' + cowName(cowId);
   document.getElementById('karte-cow-suggestions').style.display = 'none';
+  renderKarteVisitList(cowId);
+}
+function renderKarteVisitList(cowId){
+  const wrap = document.getElementById('karte-visit-select');
+  const list = document.getElementById('karte-visit-list');
+  const visits = Object.entries(treatments).map(([id,t])=>({id,...t}))
+    .filter(t=>t.cowId===cowId)
+    .sort((a,b)=>(b.date||'').localeCompare(a.date||''));   // 新しい順に表示
+  if(!visits.length){ wrap.style.display='none'; list.innerHTML=''; return; }
+  wrap.style.display='';
+  list.innerHTML = visits.map((t,i)=>{
+    const drugNames=(t.drugs||[]).map(d=>drugs[d.drugId]?.name||'').filter(Boolean).join('、');
+    // 初期チェック：最新の1件だけON
+    const checked = i===0 ? 'checked' : '';
+    return `<label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border);cursor:pointer;">
+      <input type="checkbox" class="karte-visit-chk" data-id="${t.id}" ${checked} style="width:16px;height:16px;margin-top:2px;flex:none;">
+      <div style="min-width:0;">
+        <div style="font-size:13px;font-weight:700;color:var(--text);">${fmtDate(t.date)}${t.diseaseName?' <span style="font-weight:400;color:var(--muted);">'+t.diseaseName+'</span>':''}</div>
+        ${drugNames?`<div style="font-size:11px;color:var(--info);">💊 ${drugNames}</div>`:''}
+      </div>
+    </label>`;
+  }).join('');
+}
+function karteSelectAll(on){
+  document.querySelectorAll('.karte-visit-chk').forEach(c=>c.checked=on);
 }
 
 // ===== カルテ印刷 =====
@@ -5628,10 +5804,11 @@ function printKarte() {
   const lastInsem = (parentCow?.events||[])
     .filter(e => e.type === 'ai_done' || e.type === 'et_done')
     .sort((a,b) => b.date.localeCompare(a.date))[0]?.date || '';
-  const treatList = Object.values(treatments)
-    .filter(t => t.cowId === cowId)
+  const checkedIds = Array.from(document.querySelectorAll('.karte-visit-chk:checked')).map(c=>c.dataset.id);
+  const treatList = Object.entries(treatments).map(([id,t])=>({id,...t}))
+    .filter(t => t.cowId === cowId && (!checkedIds.length || checkedIds.includes(t.id)))
     .sort((a, b) => (a.date||'').localeCompare(b.date||''));
-  if (!treatList.length) { alert('この牛の診療記録がありません'); return; }
+  if (!treatList.length) { alert('印刷する診療を1つ以上選択してください'); return; }
 
   // 病名リスト（最初の病名を使用）
   const firstDiseaseName = treatList[0]?.diseaseName || '';
