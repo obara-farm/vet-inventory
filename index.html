@@ -2874,9 +2874,7 @@ function saveTreat() {
   });
   const tOkiCount = document.getElementById('treat-oki-count')?.value.trim() || '';
 
-  if (treatKind === 'chiryo' && !drugList.length && !tOkiList.length) {
-    alert('使用薬品、または置き薬を1つ以上入力してください'); return;
-  }
+  // 治療記録は薬を使わない場合もある（再診での経過観察、死亡・とさつ確認のみの記録など）ため必須にしない
   if (treatKind === 'hanshoku' && !drugList.length) {
     alert('使用薬剤を1つ以上入力してください'); return;
   }
@@ -5805,19 +5803,31 @@ function selectKarteCow(cowId) {
 function renderKarteVisitList(cowId){
   const wrap = document.getElementById('karte-visit-select');
   const list = document.getElementById('karte-visit-list');
-  const visits = Object.entries(treatments).map(([id,t])=>({id,...t}))
+  const visitsAsc = Object.entries(treatments).map(([id,t])=>({id,...t}))
     .filter(t=>t.cowId===cowId)
-    .sort((a,b)=>(b.date||'').localeCompare(a.date||''));   // 新しい順に表示
-  if(!visits.length){ wrap.style.display='none'; list.innerHTML=''; return; }
+    .sort((a,b)=>(a.date||'').localeCompare(b.date||''));   // 古い順＝診目番号をふるため
+  if(!visitsAsc.length){ wrap.style.display='none'; list.innerHTML=''; return; }
   wrap.style.display='';
-  list.innerHTML = visits.map((t,i)=>{
+  // 診目番号（この牛の中で古い順に1,2,3…）と、同一エピソード（連続して同じ病名の一連の診療）をふる
+  let episodeId = 0;
+  visitsAsc.forEach((t,i)=>{
+    t._visitNo = i+1;
+    const prev = visitsAsc[i-1];
+    const sameDisease = prev && ((t.diseaseCode && t.diseaseCode===prev.diseaseCode) || (!t.diseaseCode && !prev.diseaseCode && t.diseaseName===prev.diseaseName));
+    if (!sameDisease) episodeId++;
+    t._episodeId = episodeId;
+  });
+  // 直近の診療が属するエピソード＝初診〜転帰まで一連の診療として、印刷プレビューで自動チェック
+  const latestEpisode = visitsAsc[visitsAsc.length-1]._episodeId;
+
+  const visits = [...visitsAsc].sort((a,b)=>(b.date||'').localeCompare(a.date||''));  // 表示は新しい順
+  list.innerHTML = visits.map((t)=>{
     const drugNames=(t.drugs||[]).map(d=>drugs[d.drugId]?.name||'').filter(Boolean).join('、');
-    // 初期チェック：最新の1件だけON
-    const checked = i===0 ? 'checked' : '';
+    const checked = t._episodeId===latestEpisode ? 'checked' : '';
     return `<label style="display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-bottom:1px solid var(--border);cursor:pointer;">
       <input type="checkbox" class="karte-visit-chk" data-id="${t.id}" ${checked} style="width:16px;height:16px;margin-top:2px;flex:none;">
       <div style="min-width:0;">
-        <div style="font-size:13px;font-weight:700;color:var(--text);">${fmtDate(t.date)}${t.diseaseName?' <span style="font-weight:400;color:var(--muted);">'+t.diseaseName+'</span>':''}</div>
+        <div style="font-size:13px;font-weight:700;color:var(--text);"><span style="color:var(--accent);">${t._visitNo}診目</span> ${fmtDate(t.date)}${t.diseaseName?' <span style="font-weight:400;color:var(--muted);">'+t.diseaseName+'</span>':''}</div>
         ${drugNames?`<div style="font-size:11px;color:var(--info);">💊 ${drugNames}</div>`:''}
       </div>
     </label>`;
@@ -5908,9 +5918,12 @@ function printKarte() {
     .filter(e => e.type === 'ai_done' || e.type === 'et_done')
     .sort((a,b) => b.date.localeCompare(a.date))[0]?.date || '';
   const checkedIds = Array.from(document.querySelectorAll('.karte-visit-chk:checked')).map(c=>c.dataset.id);
-  const treatList = Object.entries(treatments).map(([id,t])=>({id,...t}))
-    .filter(t => t.cowId === cowId && (!checkedIds.length || checkedIds.includes(t.id)))
-    .sort((a, b) => (a.date||'').localeCompare(b.date||''));
+  const allVisitsAsc = Object.entries(treatments).map(([id,t])=>({id,...t}))
+    .filter(t => t.cowId === cowId)
+    .sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  const visitNoMap = {};
+  allVisitsAsc.forEach((t,i)=>{ visitNoMap[t.id] = i+1; });
+  const treatList = allVisitsAsc.filter(t => !checkedIds.length || checkedIds.includes(t.id));
   if (!treatList.length) { alert('印刷する診療を1つ以上選択してください'); return; }
 
   // 病名リスト（最初の病名を使用）
@@ -5960,7 +5973,7 @@ function printKarte() {
         <tr>
           <td style="width:140px;font-size:10px;">診療年月日</td>
           <td style="font-weight:700;font-size:11px;">${fmtDt(t.date)}</td>
-          <td style="width:80px;font-size:10px;text-align:right;">診目 ${idx+1}</td>
+          <td style="width:80px;font-size:10px;text-align:right;">${visitNoMap[t.id]===1?'初診':visitNoMap[t.id]+'診目'}</td>
         </tr>
       </table>
       <!-- 稟告 -->
