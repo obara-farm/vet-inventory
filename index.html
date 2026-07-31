@@ -923,6 +923,15 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
       <div style="font-size:11px;color:var(--muted);margin-top:4px;">入庫時に「◯箱」入力で自動計算します（未設定なら本数入力）</div>
     </div>
     <div class="form-group">
+      <label>薬価（任意）</label>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="color:var(--muted);font-size:13px;">¥</span>
+        <input type="number" id="drug-price" min="0" step="1" placeholder="例: 1200" style="flex:1;">
+        <span id="drug-price-unit-label" style="color:var(--muted);font-size:13px;white-space:nowrap;">／本(瓶)</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px;">1本(1瓶・1箱の入数×1)あたりの価格。入力すると処置ごとのコストが分かります</div>
+    </div>
+    <div class="form-group">
       <label>規制区分（複数選択可）</label>
       <div style="display:flex;flex-wrap:wrap;gap:10px;font-size:13px;">
         <label style="display:flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="drug-reg-geki" style="width:18px;height:18px;accent-color:var(--accent);flex:none;"> 劇薬</label>
@@ -1573,7 +1582,7 @@ function renderDrugList(q = '') {
     return `<div class="list-item" onclick="editDrug('${d.id}')">
       <div class="list-item-main">
         <div class="list-item-name">${d.name}${badge}</div>
-        <div class="list-item-sub">${formDesc}${formDesc&&d.dosePerKg>0?' / ':''}${d.dosePerKg>0?`${d.dosePerKg}mL/kg`:''}${d.route?' / '+d.route:''}${d.wdMeat>0?' ｜ 食肉'+d.wdMeat+'日':''}${d.wdMilkH>0?' 搾乳'+d.wdMilkH+'時間':''}${coldBadge}</div>
+        <div class="list-item-sub">${formDesc}${formDesc&&d.dosePerKg>0?' / ':''}${d.dosePerKg>0?`${d.dosePerKg}mL/kg`:''}${d.route?' / '+d.route:''}${d.wdMeat>0?' ｜ 食肉'+d.wdMeat+'日':''}${d.wdMilkH>0?' 搾乳'+d.wdMilkH+'時間':''}${d.price>0?' ｜ ¥'+d.price.toLocaleString()+'/本':''}${coldBadge}</div>
       </div>
       <div style="color:var(--muted);font-size:18px;">›</div>
     </div>`;
@@ -3226,6 +3235,7 @@ function clearDrugForm() {
   document.getElementById('drug-stock-type').value = 'count';
   document.getElementById('drug-volume').value = '';
   document.getElementById('drug-perbox').value = '';
+  document.getElementById('drug-price').value = '';
   document.getElementById('drug-volume-wrap').style.display = '';
   document.getElementById('drug-wd-meat').value = '0';
   document.getElementById('drug-wd-milk-h').value = '0';
@@ -3277,6 +3287,7 @@ function editDrug(drugId) {
   document.getElementById('drug-unit').value = d.unit || '';
   document.getElementById('drug-volume').value = d.volume || '';
   document.getElementById('drug-perbox').value = d.perBox || '';
+  document.getElementById('drug-price').value = d.price || '';
   document.getElementById('drug-threshold').value = d.threshold || 0;
   document.getElementById('drug-usage').value = d.usage || '';
   document.getElementById('drug-delete-btn').style.display = 'inline-block';
@@ -3320,6 +3331,7 @@ function saveDrug() {
     unit: document.getElementById('drug-unit').value.trim(),
     volume: parseFloat(document.getElementById('drug-volume').value) || 0,
     perBox: parseInt(document.getElementById('drug-perbox').value) || 0,
+    price: parseFloat(document.getElementById('drug-price').value) || 0,
     threshold: parseInt(document.getElementById('drug-threshold').value) || 0,
     usage: document.getElementById('drug-usage').value.trim(),
   };
