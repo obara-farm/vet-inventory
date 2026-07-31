@@ -388,6 +388,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
       💉 処置を登録
       <button class="modal-close" onclick="closeModal('modal-treat')">✕</button>
     </div>
+    <input type="hidden" id="treat-edit-id" value="">
     <div style="margin-bottom:10px;">
       <button type="button" onclick="openCaseTemplateMenu()" style="width:100%;background:#1a1030;border:1px dashed var(--accent);color:var(--accent);border-radius:8px;padding:8px;font-size:12px;font-weight:700;cursor:pointer;">📑 事例テンプレートから入力</button>
     </div>
@@ -535,7 +536,7 @@ body{background:var(--bg);color:var(--text);font-family:-apple-system,'Hiragino 
       <textarea id="treat-memo" placeholder="備考・メモ"></textarea>
     </div>
     <div id="treat-wd-preview" style="background:#3d2800;border:1px solid var(--warn);border-radius:8px;padding:8px 10px;font-size:12px;margin-bottom:12px;display:none;"></div>
-    <button class="btn btn-primary" onclick="saveTreat()">保存</button>
+    <button class="btn btn-primary" id="treat-save-btn" onclick="saveTreat()">保存</button>
   </div>
 </div>
 
@@ -1835,6 +1836,10 @@ function renderCowFilter() {
 
 // ===== 処置登録 =====
 function initTreatModal() {
+  document.getElementById('treat-edit-id').value = '';
+  document.querySelector('#modal-treat .modal-title').childNodes[0].textContent = '💉 処置を登録 ';
+  const saveBtn = document.getElementById('treat-save-btn');
+  if (saveBtn) saveBtn.textContent = '保存';
   document.getElementById('treat-date').value = today();
   document.getElementById('treat-cow-search').value = '';
   document.getElementById('treat-cow-id').value = '';
@@ -1908,7 +1913,9 @@ function setTreatKind(kind) {
   // 置き薬は治療モードのみ
   document.getElementById('treat-oki-wrap').style.display = isChiryo ? '' : 'none';
   document.getElementById('treat-drug-label').textContent = isChiryo ? '使用薬品（複数追加可）' : '使用薬剤（ホルモン・麻酔など）';
-  document.querySelector('#modal-treat .modal-title').childNodes[0].textContent = isChiryo ? '💉 処置を登録 ' : '🥚 繁殖処置を登録 ';
+  const isEdit = !!document.getElementById('treat-edit-id')?.value;
+  const baseTitle = isChiryo ? '💉 処置を登録 ' : '🥚 繁殖処置を登録 ';
+  document.querySelector('#modal-treat .modal-title').childNodes[0].textContent = isEdit ? baseTitle.replace('登録', '編集') : baseTitle;
   if (!isChiryo) { hanshokuType = ''; setHanshokuType(''); }
   // 繁殖モードのよく使う薬チップ
   const bq = document.getElementById('treat-breed-quick');
@@ -2885,13 +2892,21 @@ function saveTreat() {
   const wdMeatEnd = maxMeat > 0 ? addDays(date, maxMeat) : null;
   const wdMilkEnd = maxMilk > 0 ? addDays(date, maxMilk) : null;
 
-  const treatId = 'treat_' + Date.now();
+  const editId = document.getElementById('treat-edit-id')?.value || '';
+  const treatId = editId || ('treat_' + Date.now());
+  // 編集の場合：この処置に紐づく古い在庫movementを全部削除してから、新しい内容で作り直す
+  const editUpdates = {};
+  if (editId) {
+    Object.entries(movements).forEach(([movId, m]) => {
+      if (m.treatId === editId) editUpdates['movements/' + movId] = null;
+    });
+  }
 
   // 繁殖処置モード
   if (treatKind === 'hanshoku') {
     if (!hanshokuType) { alert('繁殖処置の種別（採卵/移植/AI）を選択してください'); return; }
     const kofuFarm = document.getElementById('treat-kofu-farm')?.value.trim() || '';
-    const updates = {};
+    const updates = { ...editUpdates };
     updates['treatments/' + treatId] = {
       cowId, date, drugs: drugList, memo,
       hanshoku: true, hanshokuType, kofuFarm,
@@ -2930,7 +2945,7 @@ function saveTreat() {
   const diseaseName = diseaseCode ?
     (DISEASE_CATEGORIES[actualLarge]?.diseases.find(d => d.code === diseaseCode)?.name ||
      FREQUENT_DISEASES.find(d => d.code === diseaseCode)?.name || '') : '';
-  const updates = {};
+  const updates = { ...editUpdates };
   // 置き薬の交付記録テキスト（この牛のカルテに追記）
   let okiNote = '';
   if (tOkiList.length) {
@@ -3515,7 +3530,7 @@ function openTreatDetail(treatId) {
       <button onclick="saveOutcome('${treatId}')" class="btn btn-secondary btn-sm mt8" style="width:100%;">転帰を保存</button>
     </div>
     <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
-      <button onclick="openTreatEdit('${treatId}')" class="btn btn-secondary" style="width:100%;">✏️ この記録を編集（日付・牛・病名・所見）</button>
+      <button onclick="openTreatEditFull('${treatId}')" class="btn btn-secondary" style="width:100%;">✏️ この記録を編集</button>
     </div>
     <div style="margin-top:12px;border-top:1px solid var(--danger);padding-top:10px;">
       <button onclick="deleteTreat('${treatId}')" class="btn btn-danger" style="width:100%;">🗑 この処置を削除（連動在庫も削除）</button>
@@ -3547,6 +3562,94 @@ function deleteTreat(treatId) {
 
 // ===== 処置記録の編集（日付・牛・病名・所見・メモ）=====
 let _teScope = 'own';
+// ===== 処置記録の編集（登録画面と全く同じフォームを使う）=====
+function openTreatEditFull(treatId){
+  const t = treatments[treatId]; if(!t) return;
+  openModal('modal-treat');   // ここで initTreatModal() が走り、フォームは一旦まっさらになる
+  document.getElementById('treat-edit-id').value = treatId;
+
+  // 区分（治療／繁殖処置）
+  setTreatKind(t.hanshoku ? 'hanshoku' : 'chiryo');
+
+  // 牛（うち／外部を判定して選択）
+  const isAdhoc = adhocAnimals.some(a=>a.id===t.cowId);
+  if (isAdhoc) {
+    const a = adhocAnimals.find(x=>x.id===t.cowId);
+    setTreatScope('ext');
+    if (a && a.farm) { document.getElementById('treat-ext-farm').value = a.farm; }
+  } else {
+    setTreatScope('own');
+  }
+  selectTreatCow(t.cowId);
+
+  // 日付
+  document.getElementById('treat-date').value = t.date || '';
+
+  // 使用薬品（保存済みの薬・数量を復元）
+  document.getElementById('treat-drug-rows').innerHTML = '';
+  (t.drugs||[]).forEach(d=>{
+    addTreatDrugRow(d.drugId);
+    const row = document.getElementById('treat-drug-rows').lastElementChild;
+    if (row) {
+      const qtyInput = row.querySelector('input[type="number"]');
+      if (qtyInput) qtyInput.value = d.qty;
+      if (d.fromOki) { const tgl=row.querySelector('.from-oki-toggle'); if(tgl){ tgl.dataset.on='1'; tgl.style.background='var(--accent)'; } }
+    }
+  });
+
+  if (t.hanshoku) {
+    setHanshokuType(t.hanshokuType || '');
+    const kofuF = document.getElementById('treat-kofu-farm');
+    if (kofuF) kofuF.value = t.kofuFarm || '';
+  } else {
+    // 病名
+    if (t.diseaseLarge) {
+      document.getElementById('treat-disease-large').value = t.diseaseLarge;
+      onDiseaseLargeChange();
+      if (t.diseaseCode) document.getElementById('treat-disease-code').value = t.diseaseCode;
+    }
+    // バイタル
+    document.getElementById('treat-temp').value = t.temp || '';
+    document.getElementById('treat-pulse').value = t.pulse || '';
+    document.getElementById('treat-resp').value = t.resp || '';
+    document.getElementById('treat-complaint').value = t.complaint || '';
+    // 現症・経過：編集時は自由記述欄に統一して表示（チェックリストは出さない）
+    document.getElementById('treat-checklist-wrap').style.display = 'none';
+    document.getElementById('treat-findings-wrap').style.display = '';
+    document.getElementById('treat-findings').value = t.findings || '';
+    // 転帰
+    if (t.outcome) {
+      document.getElementById('treat-outcome').value = t.outcome;
+      const odEl = document.getElementById('treat-outcome-date');
+      if (odEl) { odEl.style.display = ''; odEl.value = t.outcomeDate || ''; }
+    }
+    // 置き薬
+    if (t.okiGusuri && t.okiGusuri.drugs && t.okiGusuri.drugs.length) {
+      document.getElementById('treat-oki-rows').innerHTML = '';
+      t.okiGusuri.drugs.forEach(o=>{
+        addTreatOkiRow(o.drugId);
+        const row = document.getElementById('treat-oki-rows').lastElementChild;
+        if (row) {
+          const qtyInput = row.querySelector('input[type="number"]');
+          if (qtyInput) qtyInput.value = o.qty;
+          const modeSel = row.querySelector('.toki-unit-mode');
+          if (modeSel) modeSel.value = o.boxMode ? 'box' : 'bara';
+        }
+      });
+      const cnt = document.getElementById('treat-oki-count');
+      if (cnt) cnt.value = t.okiGusuri.count || '';
+      if (typeof updateTreatOkiCountVisibility === 'function') updateTreatOkiCountVisibility();
+    }
+  }
+
+  // 備考（置き薬の自動メモ行は保存時に再生成されるので、編集フォームに出す前に取り除く）
+  const cleanMemo = (t.memo || '').replace(/(^|\n)【置き薬交付】.*$/m, '').replace(/\n+$/,'');
+  document.getElementById('treat-memo').value = cleanMemo;
+
+  updateWdPreview();
+  closeModal('modal-treat-detail');
+}
+
 function openTreatEdit(treatId){
   const t = treatments[treatId]; if(!t) return;
   document.getElementById('te-id').value = treatId;
