@@ -1272,7 +1272,11 @@ function setSyncStatus(s) {
 // breeding-manager2と同じUIDを直接使用
 const FIXED_UID = 'FhVF92oHJXMwK01gakK1Mms4HGP2';
 
-auth.signInAnonymously().then(() => {
+// ===== ログイン（繁殖管理と同じアカウント） =====
+// 以前は匿名で自動ログインしていたため、URLを知っていれば誰でも見られた。今は小原農場のアカウントでログインした人だけ。
+// 繁殖管理と同じサイト（obara-farm.github.io）なので、どちらかでログインすればもう一方も自動でログインされる。
+let _vetStarted = false;
+function startVetApp() {
   uid = FIXED_UID;
   vetDbRef = db.ref('vet/' + uid);
 
@@ -1307,7 +1311,47 @@ auth.signInAnonymously().then(() => {
     setTimeout(checkAutoOutcome, 3000);
   }, () => setSyncStatus('err'));
 
-}).catch(() => setSyncStatus('err'));
+}
+function _vetLoginHTML() {
+  if (document.getElementById('vet-login')) return;
+  const w = document.createElement('div');
+  w.id = 'vet-login';
+  w.style.cssText = 'position:fixed;inset:0;background:#0f1117;z-index:99999;display:flex;align-items:center;justify-content:center;padding:24px;';
+  w.innerHTML = `<div style="background:#181b24;border:1px solid #2a2f3d;border-radius:16px;padding:24px;width:100%;max-width:360px;color:#e5e7eb;font-family:inherit;">
+    <div style="font-size:20px;font-weight:900;margin-bottom:4px;">💊 薬品管理</div>
+    <div style="font-size:12px;color:#8892b0;margin-bottom:16px;">繁殖管理と同じアカウントでログインしてください</div>
+    <input id="vl-email" type="email" placeholder="メールアドレス" autocomplete="email" style="width:100%;box-sizing:border-box;padding:12px;margin-bottom:10px;border-radius:10px;border:1px solid #2a2f3d;background:#1f2330;color:#e5e7eb;font-size:15px;">
+    <input id="vl-pass" type="password" placeholder="パスワード" autocomplete="current-password" style="width:100%;box-sizing:border-box;padding:12px;margin-bottom:10px;border-radius:10px;border:1px solid #2a2f3d;background:#1f2330;color:#e5e7eb;font-size:15px;">
+    <div id="vl-err" style="font-size:12px;color:#f87171;min-height:18px;margin-bottom:8px;"></div>
+    <button id="vl-btn" style="width:100%;padding:12px;border-radius:10px;border:none;background:#22c55e;color:#000;font-weight:900;font-size:15px;cursor:pointer;">ログイン</button>
+  </div>`;
+  document.body.appendChild(w);
+  const go = () => {
+    const e = document.getElementById('vl-email').value.trim(), p = document.getElementById('vl-pass').value;
+    const err = document.getElementById('vl-err');
+    if (!e || !p) { err.textContent = 'メールアドレスとパスワードを入れてください'; return; }
+    err.textContent = 'ログイン中…'; err.style.color = '#8892b0';
+    auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).then(() => auth.signInWithEmailAndPassword(e, p)).catch(x => {
+      err.style.color = '#f87171';
+      const c = (x && x.code) || '';
+      err.textContent = /wrong-password|invalid-credential|invalid-login-credentials|user-not-found|invalid-email/.test(c) ? 'メールアドレスかパスワードが違います'
+        : /too-many-requests/.test(c) ? 'しばらく待ってからもう一度試してください'
+        : /network-request-failed/.test(c) ? 'インターネットにつながっていません' : 'ログインできませんでした（' + c + '）';
+    });
+  };
+  document.getElementById('vl-btn').onclick = go;
+  document.getElementById('vl-pass').addEventListener('keydown', ev => { if (ev.key === 'Enter') go(); });
+}
+auth.onAuthStateChanged(user => {
+  if (user && user.isAnonymous) { auth.signOut(); return; }   // 以前の匿名ログインが残っていたら消す
+  if (user) {
+    document.getElementById('vet-login')?.remove();
+    if (!_vetStarted) { _vetStarted = true; startVetApp(); }
+  } else {
+    if (_vetStarted) { location.reload(); return; }
+    _vetLoginHTML();
+  }
+});
 
 // リダイレクト後の結果を処理
 auth.getRedirectResult().catch(e => console.warn('redirect:', e));
