@@ -1133,12 +1133,24 @@ let vetFarms = JSON.parse(localStorage.getItem('vetFarms') || '[]');
 function saveVetFarms(){ localStorage.setItem('vetFarms', JSON.stringify(vetFarms)); }
 // 繁殖ツールに無い個体（外部・他農家の牛など）。farm（農家名）で整理する
 let adhocAnimals = JSON.parse(localStorage.getItem('vetAdhocAnimals') || 'null');
-// 初回のみ：長島さんの在籍牛47頭をプリセット
-const NAGASHIMA_SEED = '[{"id": "N-22", "name": "えりこ", "nationalId": "1398824216", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-48", "name": "きくみつ", "nationalId": "1626600568", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-28", "name": "みえこ", "nationalId": "1383124604", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-13", "name": "たまき", "nationalId": "1637926787", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-19", "name": "あみか", "nationalId": "1516723933", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-32", "name": "おはる", "nationalId": "1602825343", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-51", "name": "たんぽぽ", "nationalId": "1417543432", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "B-1", "name": "かえら", "nationalId": "1300370640", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-33", "name": "しげたま", "nationalId": "1361037018", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-21", "name": "うめみ", "nationalId": "1398824193", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-12", "name": "みくな", "nationalId": "1637926770", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-27", "name": "しおみ", "nationalId": "1383124598", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-44", "name": "めぐ", "nationalId": "1348394288", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-36", "name": "ときこ", "nationalId": "1564625807", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-43", "name": "はづき", "nationalId": "1489335133", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-2", "name": "まさみ", "nationalId": "1400026140", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-15", "name": "はずき", "nationalId": "1391523482", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-8", "name": "しずく", "nationalId": "1376826379", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-42", "name": "しげふく", "nationalId": "1577670979", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-34", "name": "あきこ", "nationalId": "1368789323", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-50", "name": "なみみつしげ", "nationalId": "1365382497", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-24", "name": "ながと", "nationalId": "1398824490", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-40", "name": "くまち390ET", "nationalId": "1516746758", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-46", "name": "ゆうか", "nationalId": "1506100744", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-20", "name": "ららみ", "nationalId": "1398824179", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-49", "name": "第三ふくまる", "nationalId": "1395829108", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-11", "name": "はるか", "nationalId": "1376826713", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-23", "name": "ふみの", "nationalId": "1398824483", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-33", "name": "かがや", "nationalId": "1602825633", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-3", "name": "みつまる", "nationalId": "1400026157", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-35", "name": "みつよ", "nationalId": "1564625661", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-47", "name": "つるみ", "nationalId": "1490668916", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "E-1", "name": "はれまる", "nationalId": "1391986379", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-1", "name": "まさつる", "nationalId": "1602825510", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-37", "name": "にしき", "nationalId": "1529948538", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-6", "name": "ひのしずく", "nationalId": "1451046944", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-34", "name": "かいり", "nationalId": "1602825640", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-36", "name": "しげみ", "nationalId": "1529951781", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-30", "name": "ゆめの", "nationalId": "1585725166", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-26", "name": "きくな", "nationalId": "1383124567", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-17", "name": "まなか", "nationalId": "1516723735", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-39", "name": "あきこ壱", "nationalId": "1364565402", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-29", "name": "きみえ", "nationalId": "1585725135", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "K-45", "name": "とみはるET", "nationalId": "1366745857", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "N-6", "name": "みなみ", "nationalId": "1376826690", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "E-2", "name": "いろは", "nationalId": "1662669116", "dob": "", "breed": "", "farm": "長島　正典"}, {"id": "E-3", "name": "うらら", "nationalId": "1662669154", "dob": "", "breed": "", "farm": "長島　正典"}]';
-if (adhocAnimals === null) {
-  adhocAnimals = JSON.parse(NAGASHIMA_SEED);
-  localStorage.setItem('vetAdhocAnimals', JSON.stringify(adhocAnimals));
-  if (!vetFarms.includes('長島　正典')) { vetFarms.push('長島　正典'); saveVetFarms(); }
+// 初回のみ：他農家の在籍牛をプリセット。
+// 以前はこのファイルに直接書いていたが、公開されるファイルに他農家の牛の情報を置かないため、
+// ログイン後に繁殖管理の基礎データ（Firebase の data/…/_base の FARM_DAM_IDS）から作る（startVetApp 内）
+let _needAdhocSeed = false;
+if (adhocAnimals === null) { adhocAnimals = []; _needAdhocSeed = true; }
+function seedAdhocFromBase() {
+  if (!_needAdhocSeed) return;
+  db.ref('data/' + FIXED_UID + '/_base').once('value').then(snap => {
+    let b = snap.val(); if (typeof b === 'string') { try { b = JSON.parse(b); } catch (e) { b = null; } }
+    const fd = b && b.FARM_DAM_IDS; if (!fd) return;
+    const list = [];
+    Object.entries(fd).forEach(([farm, cowsByName]) => Object.entries(cowsByName || {}).forEach(([name, v]) => list.push({ id: v.id, name, nationalId: v.nationalId || '', dob: '', breed: '', farm })));
+    if (!list.length) return;
+    adhocAnimals = list; _needAdhocSeed = false;
+    localStorage.setItem('vetAdhocAnimals', JSON.stringify(adhocAnimals));
+    Object.keys(fd).forEach(f => { if (!vetFarms.includes(f)) vetFarms.push(f); }); saveVetFarms();
+    try { renderAll(); } catch (e) {}
+  }).catch(() => {});
 }
 function saveAdhocAnimals(){ localStorage.setItem('vetAdhocAnimals', JSON.stringify(adhocAnimals)); }
 
@@ -1277,6 +1289,7 @@ const FIXED_UID = 'FhVF92oHJXMwK01gakK1Mms4HGP2';
 // 繁殖管理と同じサイト（obara-farm.github.io）なので、どちらかでログインすればもう一方も自動でログインされる。
 let _vetStarted = false;
 function startVetApp() {
+  seedAdhocFromBase();
   uid = FIXED_UID;
   vetDbRef = db.ref('vet/' + uid);
 
@@ -2171,7 +2184,7 @@ function populateTreatFarmSelect(){
 }
 // 農家を新規追加（各検索欄共通）
 function addVetFarmPrompt(target){
-  const name = prompt('農家名を入力してください（例: 長島 正典 / ○○牧場）');
+  const name = prompt('農家名を入力してください（例: ○○牧場）');
   if(name===null) return;
   const t=name.trim(); if(!t) return;
   if(!vetFarms.includes(t)){ vetFarms.push(t); saveVetFarms(); }
@@ -2304,7 +2317,7 @@ function deleteAdhocAnimal(id){
 }
 
 function addVetFarmForAdhoc(){
-  const name = prompt('農家名を入力してください（例: 長島 正典 / ○○牧場）');
+  const name = prompt('農家名を入力してください（例: ○○牧場）');
   if(name===null) return;
   const t=name.trim(); if(!t) return;
   if(!vetFarms.includes(t)){ vetFarms.push(t); saveVetFarms(); }
