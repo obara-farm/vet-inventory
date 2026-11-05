@@ -1288,6 +1288,34 @@ const FIXED_UID = 'FhVF92oHJXMwK01gakK1Mms4HGP2';
 // 以前は匿名で自動ログインしていたため、URLを知っていれば誰でも見られた。今は小原農場のアカウントでログインした人だけ。
 // 繁殖管理と同じサイト（obara-farm.github.io）なので、どちらかでログインすればもう一方も自動でログインされる。
 let _vetStarted = false;
+// ===== 繁殖管理ツールのストーリーから「治療」を押したとき：その牛を選んだ状態で処置登録を開く =====
+let _pendingTreatCow = null, _animalsLoaded = false;
+function requestTreatFor(cowId) {
+  if (!cowId) return;
+  _pendingTreatCow = String(cowId);
+  tryOpenPendingTreat();
+}
+function tryOpenPendingTreat() {
+  if (!_pendingTreatCow || !_animalsLoaded) return;
+  const id = _pendingTreatCow; _pendingTreatCow = null;
+  try { showTab('treat'); } catch (e) {}
+  openModal('modal-treat');
+  if (getAllAnimals().some(a => a.id === id)) selectTreatCow(id);
+  else { document.getElementById('treat-cow-search').value = id; onTreatCowSearch(id); }
+}
+function readTreatHash() {
+  const m = location.hash.match(/treat=([^&]+)/);
+  if (!m) return;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+  requestTreatFor(decodeURIComponent(m[1]));
+}
+window.addEventListener('hashchange', readTreatHash);
+window.addEventListener('message', e => {
+  if (e.origin !== location.origin) return;
+  const d = e.data || {};
+  if (d.type === 'vet-open-treat') requestTreatFor(d.cowId);
+});
+setTimeout(readTreatHash, 0);
 function startVetApp() {
   seedAdhocFromBase();
   uid = FIXED_UID;
@@ -1310,6 +1338,8 @@ function startVetApp() {
       catch(e) { calves = []; }
     }
     renderCowFilter();
+    _animalsLoaded = true;
+    tryOpenPendingTreat();
   });
 
   // vetデータをリアルタイム同期
