@@ -1536,7 +1536,7 @@ function renderTreatList(q = '') {
     const drugNames = (t.drugs || []).map(d => drugs[d.drugId]?.name || d.drugId).join('、');
     return `<div class="treat-card" onclick="openTreatDetail('${t.id}')">
       <div class="treat-header">
-        <div class="treat-cow">${cowDisplayShort(t.cowId)}${t.batchTreat ? ' <span style="font-size:10px;color:var(--info);">農場処置</span>' : ''}${t.hanshoku ? ` <span style="font-size:10px;color:#e06b9e;">繁殖・${t.hanshokuType||''}</span>` : ''}</div>
+        <div class="treat-cow">${cowDisplayShort(t.cowId)}${t.batchTreat ? ' <span style="font-size:10px;color:var(--info);">農場処置</span>' : ''}${t.hanshoku ? ` <span style="font-size:10px;color:#e06b9e;">繁殖・${t.hanshokuType||''}</span>` : ''}${t.preventive ? ' <span style="font-size:10px;color:#22d3ee;">予防</span>' : ''}${t.autoFromBreeding ? ' <span style="font-size:10px;color:var(--muted);">繁殖管理から</span>' : ''}</div>
         <div class="treat-date">${fmtDate(t.date)}</div>
       </div>
       ${t.farmName && t.farmName !== '小原牧場' ? `<div style="font-size:11px;color:var(--info);">🏡 ${t.farmName}</div>` : ''}
@@ -5603,6 +5603,7 @@ function checkAutoOutcome() {
   const updates = {};
   Object.entries(treatments).forEach(([id, t]) => {
     if (t.outcome) return; // 転帰済みはスキップ
+    if (t.preventive) return; // 予防投与（イーエスイーなど）は病気ではないので転帰を付けない
     const autoDate = addDays(t.date, 30);
     if (autoDate <= todayStr) {
       updates['treatments/' + id + '/outcome'] = '10';
